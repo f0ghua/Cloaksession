@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -648,7 +649,18 @@ func (s *Store) loadSettings() error {
 			defaults["browserBinaryPath"] = nil
 		}
 		if err := normalizeSettings(defaults); err != nil {
-			defaults = defaultSettings()
+			// Quarantine the unusable file instead of silently dropping the
+			// user's settings: a later save would otherwise persist defaults
+			// over their original values with no trace left to recover from.
+			quarantine := filepath.Join(s.DataDir, "settings.json.invalid")
+			log.Printf("settings.json failed validation (%v); quarantined to %s and starting from defaults", err, quarantine)
+			if renameErr := os.Rename(filepath.Join(s.DataDir, "settings.json"), quarantine); renameErr != nil {
+				// Leave the file in place untouched when it cannot be moved;
+				// destroying it while failing to preserve it would be worse.
+				log.Printf("could not quarantine settings.json: %v", renameErr)
+			} else {
+				defaults = defaultSettings()
+			}
 		}
 	}
 	s.settings = defaults

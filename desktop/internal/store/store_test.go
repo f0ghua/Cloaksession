@@ -455,7 +455,9 @@ func TestSettingsCompatibilityAndPrecision(t *testing.T) {
 	jsonEqual(t, map[string]any{"nodePath": "node", "options": map[string]any{}, "environment": map[string]any{}}, got["chromix"])
 }
 func TestSettingsLegacyFallbacks(t *testing.T) {
-	for _, raw := range []string{`{"browserEngine":"bogus","browserBinaryPath":"   "}`, `{ not valid`, `{"chromix":{"options":[]}}`} {
+	// Files that load (after in-memory sanitization) or fail to decode keep
+	// the original file untouched on disk.
+	for _, raw := range []string{`{"browserEngine":"bogus","browserBinaryPath":"   "}`, `{ not valid`} {
 		t.Run(raw, func(t *testing.T) {
 			dir := t.TempDir()
 			if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(raw), 0600); err != nil {
@@ -475,8 +477,41 @@ func TestSettingsLegacyFallbacks(t *testing.T) {
 			if string(b) != raw {
 				t.Fatal("load overwrote existing settings")
 			}
+			if _, err = os.Stat(filepath.Join(dir, "settings.json.invalid")); !os.IsNotExist(err) {
+				t.Fatal("loadable file must not be quarantined")
+			}
 		})
 	}
+	// A file that decodes but fails validation is quarantined so the user's
+	// original values survive (recoverable from settings.json.invalid); the
+	// app itself starts from defaults.
+	t.Run(`{"chromix":{"options":[]}}`, func(t *testing.T) {
+		raw := `{"chromix":{"options":[]}}`
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		got, err := s.SettingsGet()
+		if err != nil {
+			t.Fatal(err)
+		}
+		jsonEqual(t, defaultSettings(), got)
+		b, err := os.ReadFile(filepath.Join(dir, "settings.json.invalid"))
+		if err != nil {
+			t.Fatalf("settings.json was not quarantined: %v", err)
+		}
+		if string(b) != raw {
+			t.Fatal("quarantine did not preserve the original file")
+		}
+		if _, err = os.Stat(filepath.Join(dir, "settings.json")); !os.IsNotExist(err) {
+			t.Fatal("original settings.json should be gone after quarantine")
+		}
+	})
 }
 func TestConcurrentStoreOperations(t *testing.T) {
 	s := openTestStore(t)
