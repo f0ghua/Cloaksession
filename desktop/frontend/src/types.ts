@@ -188,6 +188,8 @@ export interface AppSettings {
   theme: string;
   mcpHttpEnabled: boolean;
   mcpHttpPort: number;
+  /** MCP bind address; IP literal only. Default "127.0.0.1" (loopback). */
+  mcpListenAddress?: string;
   browserEngine: BrowserEngine;
   browserBinaryPath?: string | null;
   chromix: ChromixSettings;
@@ -243,6 +245,10 @@ export interface SystemInfo {
   mcpHttpUrl: string;
   mcpError?: string;
   mcpAuthToken?: string | null;
+  /** Effective bind address; empty string when MCP is disabled. */
+  mcpListenAddress?: string;
+  /** Reachable URLs when bound beyond loopback (LAN interfaces / custom IP). */
+  mcpInterfaceUrls?: string[];
   appVersion: string;
   platform: string;
 }

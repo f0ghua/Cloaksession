@@ -190,20 +190,20 @@ func TestRPCProtocol(t *testing.T) {
 
 func TestLifecycle(t *testing.T) {
 	s := New(nil, "token", nil)
-	if err := s.Start(-1); err == nil {
+	if err := s.Start("127.0.0.1", -1); err == nil {
 		t.Fatal("invalid port accepted")
 	}
-	if err := s.Start(65536); err == nil {
+	if err := s.Start("127.0.0.1", 65536); err == nil {
 		t.Fatal("invalid port accepted")
 	}
-	if err := New(nil, "", nil).Start(0); err == nil {
+	if err := New(nil, "", nil).Start("127.0.0.1", 0); err == nil {
 		t.Fatal("empty token accepted")
 	}
-	if err := s.Start(0); err != nil {
+	if err := s.Start("127.0.0.1", 0); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close(context.Background()) })
-	if err := s.Start(0); err == nil {
+	if err := s.Start("127.0.0.1", 0); err == nil {
 		t.Fatal("double start accepted")
 	}
 	addr := "127.0.0.1:" + strconv.Itoa(s.port)
@@ -213,7 +213,7 @@ func TestLifecycle(t *testing.T) {
 	}
 	resp.Body.Close()
 	other := New(nil, "token", nil)
-	if err := other.Start(s.port); err == nil {
+	if err := other.Start("127.0.0.1", s.port); err == nil {
 		_ = other.Close(context.Background())
 		t.Fatal("occupied port accepted")
 	}
@@ -228,11 +228,83 @@ func TestLifecycle(t *testing.T) {
 	if err := s.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Start(0); err == nil {
+	if err := s.Start("127.0.0.1", 0); err == nil {
 		t.Fatal("restart after close accepted")
 	}
 	if err := New(nil, "token", nil).Close(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestListenAddress(t *testing.T) {
+	for _, tc := range []struct{ name, host string }{
+		{"hostname", "example.com"},
+		{"empty", ""},
+		{"garbage", "not an ip"},
+		{"port-like", "7777"},
+	} {
+		if err := New(nil, "token", nil).Start(tc.host, 0); err == nil {
+			t.Fatalf("%s accepted as listen address", tc.name)
+		}
+	}
+	s := New(nil, "test-token", nil)
+	if err := s.Start("127.0.0.1", 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close(context.Background()) })
+	addr := "127.0.0.1:" + strconv.Itoa(s.port)
+	// Loopback binds keep the strict Host allow-list (DNS-rebinding defense).
+	r, _ := http.NewRequest("POST", "http://"+addr+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	r.Host = "evil.example:" + strconv.Itoa(s.port)
+	r.Header.Set("Authorization", "Bearer test-token")
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("loopback bind allowed foreign Host: %d", resp.StatusCode)
+	}
+}
+
+func TestNetworkListen(t *testing.T) {
+	for _, host := range []string{"0.0.0.0", "::"} {
+		t.Run(host, func(t *testing.T) {
+			s := New(nil, "test-token", nil)
+			if err := s.Start(host, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = s.Close(context.Background()) })
+			// A wildcard bind is reachable on loopback...
+			dial := "127.0.0.1"
+			if host == "::" {
+				dial = "[::1]"
+			}
+			r, _ := http.NewRequest("POST", "http://"+dial+":"+strconv.Itoa(s.port)+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+			// ...and skips the Host allow-list: the token remains the only gate.
+			r.Host = "evil.example:" + strconv.Itoa(s.port)
+			r.Header.Set("Authorization", "Bearer test-token")
+			resp, err := http.DefaultClient.Do(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("network bind with foreign Host and valid token: %d %s", resp.StatusCode, data)
+			}
+			// Wrong token is still rejected in network mode.
+			r2, _ := http.NewRequest("POST", "http://"+dial+":"+strconv.Itoa(s.port)+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+			r2.Header.Set("Authorization", "Bearer wrong")
+			resp2, err := http.DefaultClient.Do(r2)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp2.Body.Close()
+			if resp2.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("network bind accepted bad token: %d", resp2.StatusCode)
+			}
+		})
 	}
 }
 
@@ -250,7 +322,7 @@ func TestShutdownAndCancellation(t *testing.T) {
 					return nil, ctx.Err()
 				}
 			}), "test-token", nil)
-			if err := s.Start(0); err != nil {
+			if err := s.Start("127.0.0.1", 0); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = s.Close(context.Background()) })

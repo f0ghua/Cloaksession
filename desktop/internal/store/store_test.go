@@ -429,9 +429,18 @@ func TestSettingsCompatibilityAndPrecision(t *testing.T) {
 		t.Fatal(err)
 	}
 	jsonEqual(t, patch["chromix"], got["chromix"])
-	for _, bad := range []map[string]any{{"chromix": map[string]any{"options": nil}}, {"chromix": map[string]any{"options": []any{}}}, {"chromix": map[string]any{"environment": map[string]any{"BAD": 42}}}, {"mcpHttpPort": 65536}, {"browserEngine": "invalid"}} {
+	for _, bad := range []map[string]any{{"chromix": map[string]any{"options": nil}}, {"chromix": map[string]any{"options": []any{}}}, {"chromix": map[string]any{"environment": map[string]any{"BAD": 42}}}, {"mcpHttpPort": 65536}, {"browserEngine": "invalid"}, {"mcpListenAddress": "example.com"}, {"mcpListenAddress": "7777"}, {"mcpListenAddress": 7777}, {"mcpListenAddress": ""}} {
 		if _, err = other.SettingsUpdate(bad); err == nil {
 			t.Fatalf("accepted %#v", bad)
+		}
+	}
+	// IP literals are accepted and normalized (IPv6 canonical form).
+	for _, ok := range []struct{ input, normalized string }{{"0.0.0.0", "0.0.0.0"}, {"192.168.1.5", "192.168.1.5"}, {"::", "::"}, {"::1", "::1"}, {" 0.0.0.0 ", "0.0.0.0"}} {
+		if got, err = other.SettingsUpdate(map[string]any{"mcpListenAddress": ok.input}); err != nil {
+			t.Fatalf("rejected %q: %v", ok.input, err)
+		}
+		if got["mcpListenAddress"] != ok.normalized {
+			t.Fatalf("normalized %q to %q", ok.input, got["mcpListenAddress"])
 		}
 	}
 	got, err = other.SettingsGet()

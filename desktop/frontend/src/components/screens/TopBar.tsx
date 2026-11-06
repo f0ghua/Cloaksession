@@ -1,6 +1,7 @@
 import type { JSX } from "react";
 import { Search, Settings as SettingsIcon } from "lucide-react";
 import { Cube, Pill, Kbd } from "../atoms";
+import { urlPort } from "../../lib/urlPort";
 
 interface Props {
   totalCount: number;
@@ -64,7 +65,7 @@ export function TopBar({ totalCount, runningCount, mcpUrl, onCmdK, onSettings }:
         </div>
         <span className="hidden sm:inline-flex whitespace-nowrap">
           <Pill kind={mcpUrl ? "running" : "idle"} dot={!!mcpUrl}>
-            MCP {mcpUrl ? `· :${new URL(mcpUrl).port}` : "off"}
+            MCP {mcpUrl ? `· :${urlPort(mcpUrl)}` : "off"}
           </Pill>
         </span>
         <button

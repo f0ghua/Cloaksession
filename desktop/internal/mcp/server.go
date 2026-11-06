@@ -20,25 +20,32 @@ import (
 const maxBodyBytes = 1024 * 1024
 
 type Server struct {
-	backend    Backend
-	token      string
-	emit       func(string, any)
-	mu         sync.Mutex
-	httpServer *http.Server
-	cancel     context.CancelFunc
-	port       int
-	closed     bool
-	sessions   map[string]*httpSession
-	activityMu sync.Mutex
-	events     []map[string]any
+	backend Backend
+	token   string
+	emit    func(string, any)
+	mu      sync.Mutex
+	// listenHost/loopbackOnly describe the last successful Start bind.
+	// A server that never started behaves as a loopback listener.
+	listenHost   string
+	loopbackOnly bool
+	httpServer   *http.Server
+	cancel       context.CancelFunc
+	port         int
+	closed       bool
+	sessions     map[string]*httpSession
+	activityMu   sync.Mutex
+	events       []map[string]any
 }
 
 func New(backend Backend, token string, emit func(string, any)) *Server {
-	return &Server{backend: backend, token: token, emit: emit, sessions: make(map[string]*httpSession), events: make([]map[string]any, 0, activityCapacity)}
+	return &Server{backend: backend, token: token, emit: emit, listenHost: "127.0.0.1", loopbackOnly: true, sessions: make(map[string]*httpSession), events: make([]map[string]any, 0, activityCapacity)}
 }
 
 // Start binds before returning, so bind failures are reported to the caller.
-func (s *Server) Start(port int) error {
+// host must be an IP literal ("127.0.0.1", "0.0.0.0", "::", ...); names are
+// rejected because binding them is ambiguous. Loopback binds keep the strict
+// Host allow-list; other binds rely on the bearer token alone.
+func (s *Server) Start(host string, port int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -53,11 +60,17 @@ func (s *Server) Start(port int) error {
 	if s.token == "" {
 		return errors.New("MCP bearer token must not be empty")
 	}
-	listener, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	ip := net.ParseIP(strings.TrimSpace(host))
+	if ip == nil {
+		return fmt.Errorf("invalid MCP listen address %q: must be an IP literal such as 127.0.0.1, 0.0.0.0, or ::", host)
+	}
+	listener, err := net.Listen("tcp", net.JoinHostPort(ip.String(), strconv.Itoa(port)))
 	if err != nil {
 		return err
 	}
 	s.port = listener.Addr().(*net.TCPAddr).Port
+	s.listenHost = ip.String()
+	s.loopbackOnly = ip.IsLoopback()
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	s.httpServer = &http.Server{Handler: s, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
@@ -112,21 +125,26 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	port := s.port
+	port, loopbackOnly := s.port, s.loopbackOnly
 	s.mu.Unlock()
-	// LocalAddrContextKey supports embedding this handler in another net/http server.
-	if port == 0 {
-		if addr, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
-			_, p, err := net.SplitHostPort(addr.String())
-			if err == nil {
-				port, _ = strconv.Atoi(p)
+	// The Host allow-list defends a loopback listener against DNS rebinding.
+	// Non-loopback binds are intentionally reachable by other hosts, so the
+	// check is skipped there and the bearer token remains the gate.
+	if loopbackOnly {
+		// LocalAddrContextKey supports embedding this handler in another net/http server.
+		if port == 0 {
+			if addr, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+				_, p, err := net.SplitHostPort(addr.String())
+				if err == nil {
+					port, _ = strconv.Atoi(p)
+				}
 			}
 		}
-	}
-	p := strconv.Itoa(port)
-	if port == 0 || (r.Host != "127.0.0.1:"+p && r.Host != "localhost:"+p) {
-		http.Error(w, "host not allowed", http.StatusForbidden)
-		return
+		p := strconv.Itoa(port)
+		if port == 0 || (r.Host != "127.0.0.1:"+p && r.Host != "localhost:"+p) {
+			http.Error(w, "host not allowed", http.StatusForbidden)
+			return
+		}
 	}
 	if r.URL.Path == "/sse" {
 		http.Error(w, "sse not wired", http.StatusNotImplemented)

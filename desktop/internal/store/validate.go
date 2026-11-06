@@ -3,7 +3,9 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"strconv"
+	"strings"
 )
 
 func stringFields(m map[string]any, required, optional []string) error {
@@ -191,6 +193,13 @@ func normalizeSettings(m map[string]any) error {
 	}
 	if err := unsigned(m["mcpHttpPort"], 16); err != nil {
 		return fmt.Errorf("invalid mcpHttpPort: %w", err)
+	}
+	if address, ok := m["mcpListenAddress"].(string); !ok {
+		return fmt.Errorf("mcpListenAddress must be a string")
+	} else if ip := net.ParseIP(strings.TrimSpace(address)); ip == nil {
+		return fmt.Errorf("mcpListenAddress %q must be an IP literal such as 127.0.0.1, 0.0.0.0, or ::", address)
+	} else {
+		m["mcpListenAddress"] = ip.String()
 	}
 	c, ok := m["chromix"].(map[string]any)
 	if !ok {

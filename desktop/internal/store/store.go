@@ -623,7 +623,7 @@ func (s *Store) SettingsGet() (map[string]any, error) {
 	return cloneMap(s.settings)
 }
 func defaultSettings() map[string]any {
-	return map[string]any{"theme": "dark", "mcpHttpEnabled": true, "mcpHttpPort": 7777, "browserEngine": "cloakbrowser", "browserBinaryPath": nil, "chromix": map[string]any{"nodePath": "node", "options": map[string]any{}, "environment": map[string]any{}}, "skipBrowserDownload": false, "autoUpdate": true, "usageReporting": false}
+	return map[string]any{"theme": "dark", "mcpHttpEnabled": true, "mcpHttpPort": 7777, "mcpListenAddress": "127.0.0.1", "browserEngine": "cloakbrowser", "browserBinaryPath": nil, "chromix": map[string]any{"nodePath": "node", "options": map[string]any{}, "environment": map[string]any{}}, "skipBrowserDownload": false, "autoUpdate": true, "usageReporting": false}
 }
 func (s *Store) loadSettings() error {
 	if s.closed {

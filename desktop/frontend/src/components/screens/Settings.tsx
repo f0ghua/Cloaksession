@@ -17,10 +17,22 @@ import {
 import { Pill } from "../atoms";
 import { ChromixSettingsEditor } from "./ChromixSettingsEditor";
 import { relativeTime } from "../../lib/relativeTime";
+import { urlPort } from "../../lib/urlPort";
 import type { AppSettings, SystemInfo, UpdateStatus } from "../../types";
 
 interface Props {
   onImport: () => void;
+}
+
+/** IP-literal check mirroring the Go validation in store/validate.go. */
+function isValidIpLiteral(value: string): boolean {
+  const [host, zone] = value.split("%", 2) as [string, string?];
+  if (zone !== undefined && !/^[^\s]*$/.test(zone)) return false;
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (v4) return v4.slice(1).every((part) => Number(part) <= 255);
+  // IPv6: must contain at least one ':' and only hex digits, ':', and '.' (v4 tail).
+  if (!host.includes(":")) return false;
+  return /^[0-9a-fA-F:.]+$/.test(host);
 }
 
 export function Settings({ onImport }: Props): JSX.Element {
@@ -31,6 +43,16 @@ export function Settings({ onImport }: Props): JSX.Element {
   useEffect(() => {
     if (settings) setMcpPort(String(settings.mcpHttpPort));
   }, [settings?.mcpHttpPort]);
+  const [mcpAddress, setMcpAddress] = useState("");
+  const [mcpAddressMode, setMcpAddressMode] = useState<"loopback" | "all" | "custom">("loopback");
+  useEffect(() => {
+    if (!settings) return;
+    const current = settings.mcpListenAddress ?? "127.0.0.1";
+    setMcpAddress(current);
+    if (current === "127.0.0.1" || current === "::1") setMcpAddressMode("loopback");
+    else if (current === "0.0.0.0" || current === "::") setMcpAddressMode("all");
+    else setMcpAddressMode("custom");
+  }, [settings?.mcpListenAddress]);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [copied, setCopied] = useState(false);
   const [tokenCopied, setTokenCopied] = useState(false);
@@ -69,6 +91,9 @@ export function Settings({ onImport }: Props): JSX.Element {
       const next = await settingsApi.update(p);
       setSettings(next);
       setSettingsError(null);
+      // Refresh system info alongside settings so derived state (MCP URL,
+      // interface URLs) shown on this page never goes stale after a save.
+      void system.info().then(setInfo).catch(() => {});
     } catch (error) {
       setSettingsError(`Could not save settings: ${String(error)}`);
     }
@@ -116,6 +141,9 @@ export function Settings({ onImport }: Props): JSX.Element {
 
   const mcpRunning = !!info?.mcpHttpUrl && !info.mcpError;
   const validMcpPort = /^\d+$/.test(mcpPort) && Number(mcpPort) >= 1 && Number(mcpPort) <= 65535;
+  const validMcpAddress = mcpAddressMode !== "custom" || isValidIpLiteral(mcpAddress);
+  const mcpAddressDirty = mcpAddress !== (settings.mcpListenAddress ?? "127.0.0.1");
+  const mcpNetworkMode = (settings.mcpListenAddress ?? "127.0.0.1") !== "127.0.0.1" && (settings.mcpListenAddress ?? "127.0.0.1") !== "::1";
 
   return (
     <div role="region" aria-label="Settings" className="flex-1 min-w-0 overflow-auto px-3 py-5 sm:px-8 sm:py-6">
@@ -135,7 +163,7 @@ export function Settings({ onImport }: Props): JSX.Element {
         >
           <div className="flex gap-2 items-center flex-wrap">
             <Pill kind={info?.mcpError ? "error" : mcpRunning ? "running" : "idle"} dot={mcpRunning}>
-              {info?.mcpError ? "unavailable" : mcpRunning ? `running on :${new URL(info!.mcpHttpUrl).port}` : "off"}
+              {info?.mcpError ? "unavailable" : mcpRunning ? `running on :${urlPort(info!.mcpHttpUrl)}` : "off"}
             </Pill>
 
             {mcpRunning && info && (
@@ -214,6 +242,71 @@ export function Settings({ onImport }: Props): JSX.Element {
             </div>
             <p id="mcp-port-help" className="text-[11px] text-slate-500">Use a port from 1 to 65535. Port and auto-start changes apply after restarting Cloaksession, not immediately.</p>
           </div>
+
+          <div className="mt-3 space-y-1.5">
+            <label htmlFor="mcp-listen-address" className="block text-[12px] text-slate-400">MCP listen address</label>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                id="mcp-listen-address"
+                value={mcpAddressMode}
+                onChange={(event) => {
+                  const mode = event.target.value as "loopback" | "all" | "custom";
+                  setMcpAddressMode(mode);
+                  if (mode === "loopback") setMcpAddress("127.0.0.1");
+                  else if (mode === "all") setMcpAddress("0.0.0.0");
+                }}
+                aria-describedby="mcp-address-help"
+                className="min-w-0 rounded-lg bg-white/5 px-2.5 py-2 text-[12px] text-slate-200"
+                style={{ colorScheme: "dark" }}
+              >
+                <option value="loopback" className="bg-slate-900 text-slate-200">Loopback only (127.0.0.1)</option>
+                <option value="all" className="bg-slate-900 text-slate-200">All interfaces (0.0.0.0)</option>
+                <option value="custom" className="bg-slate-900 text-slate-200">Custom IP…</option>
+              </select>
+              {mcpAddressMode === "custom" && (
+                <input
+                  type="text"
+                  value={mcpAddress}
+                  onChange={(event) => setMcpAddress(event.target.value.trim())}
+                  placeholder="192.168.1.5"
+                  aria-invalid={!validMcpAddress}
+                  aria-label="Custom listen IP"
+                  className="min-w-0 w-36 rounded-lg bg-white/5 px-2.5 py-2 text-[12px] text-slate-200"
+                />
+              )}
+              <button
+                type="button"
+                className="btn-secondary rounded-lg px-3 py-2 text-[12px]"
+                disabled={!validMcpAddress || !mcpAddressDirty}
+                onClick={() => void patch({ mcpListenAddress: mcpAddress })}
+              >Save listen address</button>
+            </div>
+            <p id="mcp-address-help" className="text-[11px] text-slate-500">
+              Loopback keeps MCP reachable only from this machine. Other addresses expose it to your
+              network — the auth token becomes the only protection. Applies after restarting Cloaksession.
+            </p>
+          </div>
+
+          {mcpNetworkMode && (
+            <div role="note" className="mt-3 rounded-lg px-3 py-2.5 text-[12px] text-amber-300" style={{ background: "rgba(180,83,9,0.12)", boxShadow: "inset 0 0 0 1px rgba(180,83,9,0.35)" }}>
+              <p>
+                MCP accepts connections from other devices. Traffic is unencrypted HTTP and the bearer
+                token is the only protection — use on trusted networks only, never port-forward to the
+                internet. Your OS firewall may prompt to allow inbound connections.
+              </p>
+              {info?.mcpInterfaceUrls && info.mcpInterfaceUrls.length > 0 && (
+                <p className="mt-1.5 text-slate-400">
+                  Connect from other devices using one of this machine's addresses:{" "}
+                  {info.mcpInterfaceUrls.map((url, index) => (
+                    <span key={url}>
+                      {index > 0 && ", "}
+                      <span className="mono text-slate-300">{url}</span>
+                    </span>
+                  ))}
+                </p>
+              )}
+            </div>
+          )}
 
           <label className="flex items-center gap-2.5 mt-3 text-[12px] text-slate-400 cursor-pointer">
             <input

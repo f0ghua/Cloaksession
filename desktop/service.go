@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +55,7 @@ type Service struct {
 	companionDir string
 	token        string
 	mcpURL       string
+	mcpListenAddress string
 	settings     map[string]any
 	closeOnce    sync.Once
 	lifecycleMu  sync.Mutex
@@ -123,10 +126,17 @@ func newService(dataDir, resourceDir string, dialog func(dialogRequest) (string,
 		if port == 0 {
 			port = 7777
 		}
-		if err = s.mcp.Start(port); err != nil {
-			s.mcpError = fmt.Sprintf("MCP port %d is unavailable: %v", port, err)
+		host := text(s.settings["mcpListenAddress"])
+		if host == "" {
+			host = "127.0.0.1"
+		}
+		if err = s.mcp.Start(host, port); err != nil {
+			s.mcpError = fmt.Sprintf("MCP %s is unavailable: %v", net.JoinHostPort(host, strconv.Itoa(port)), err)
 		} else {
-			s.mcpURL = fmt.Sprintf("http://127.0.0.1:%d", port)
+			// mcpDisplayHost returns the bind host as bound (wildcards stay
+			// 0.0.0.0/::); IPv6 literals get single brackets via urlHost.
+			s.mcpURL = "http://" + mcpDisplayHost(host) + ":" + strconv.Itoa(port)
+			s.mcpListenAddress = host
 		}
 	}
 	s.update = newUpdater(emit, openURL)
@@ -332,7 +342,7 @@ func (s *Service) Invoke(ctx context.Context, command string, args map[string]an
 		if platform == "darwin" {
 			platform = "macos"
 		}
-		return map[string]any{"appVersion": appVersion, "platform": platform, "mcpAuthToken": s.token, "mcpHttpUrl": s.mcpURL, "mcpError": s.mcpError}, nil
+		return map[string]any{"appVersion": appVersion, "platform": platform, "mcpAuthToken": s.token, "mcpHttpUrl": s.mcpURL, "mcpError": s.mcpError, "mcpListenAddress": s.mcpListenAddress, "mcpInterfaceUrls": mcpInterfaceURLs(mcpPort(s), s.mcpListenAddress)}, nil
 	case "activity_recent":
 		limit := int(number(args["limit"]))
 		if limit <= 0 {
@@ -646,6 +656,67 @@ func (s *Service) evaluateCompanion(ctx context.Context, id, expression string) 
 }
 
 func text(value any) string { s, _ := value.(string); return s }
+
+// hostPort renders a host for use inside a URL, bracketing IPv6 literals.
+func urlHost(host string) string {
+	if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") {
+		return "[" + host + "]"
+	}
+	return host
+}
+
+// mcpDisplayHost renders the bind host for the MCP URL. Wildcards display as
+// bound (0.0.0.0 / ::); which concrete IP to dial is the interface URL list's
+// job (mcpInterfaceURLs), shown in the Settings warning box.
+func mcpDisplayHost(host string) string {
+	return urlHost(host)
+}
+
+// mcpInterfaceHosts lists dialable non-loopback addresses of this machine.
+func mcpInterfaceHosts() []string {
+	addresses, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	var hosts []string
+	for _, address := range addresses {
+		ipNet, ok := address.(*net.IPNet)
+		if !ok || ipNet.IP.IsLoopback() || ipNet.IP.IsLinkLocalUnicast() {
+			continue
+		}
+		hosts = append(hosts, ipNet.IP.String())
+	}
+	return hosts
+}
+
+// mcpInterfaceURLs returns reachable MCP URLs for the given bind, used by the
+// UI to offer copyable LAN addresses when listening beyond loopback.
+func mcpInterfaceURLs(port int, bind string) []string {
+	if bind == "" || port == 0 {
+		return nil
+	}
+	if ip := net.ParseIP(bind); ip != nil && !ip.IsUnspecified() {
+		return []string{"http://" + urlHost(bind) + ":" + strconv.Itoa(port)}
+	}
+	var urls []string
+	for _, host := range mcpInterfaceHosts() {
+		urls = append(urls, "http://"+urlHost(host)+":"+strconv.Itoa(port))
+	}
+	return urls
+}
+
+// mcpPort extracts the port from the serving MCP URL, 0 when MCP is off.
+func mcpPort(s *Service) int {
+	if s.mcpURL == "" {
+		return 0
+	}
+	_, port, err := net.SplitHostPort(strings.TrimPrefix(s.mcpURL, "http://"))
+	if err != nil {
+		return 0
+	}
+	value, _ := strconv.Atoi(port)
+	return value
+}
 func number(value any) float64 {
 	switch v := value.(type) {
 	case json.Number:
