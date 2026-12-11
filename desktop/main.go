@@ -14,7 +14,7 @@ var assets embed.FS
 
 func main() {
 	app := newApp()
-	if err := wails.Run(&options.App{
+	window := &options.App{
 		Title:       "Cloaksession",
 		Width:       1200,
 		Height:      800,
@@ -25,7 +25,9 @@ func main() {
 		OnDomReady:  app.domReady,
 		OnShutdown:  app.shutdown,
 		Bind:        []interface{}{app},
-	}); err != nil {
+	}
+	configureStartupWindow(window)
+	if err := wails.Run(window); err != nil {
 		log.Fatal(err)
 	}
 }

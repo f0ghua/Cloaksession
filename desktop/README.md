@@ -29,6 +29,8 @@ Existing `com.cloaksession.browser` data locations, SQLite schema, settings keys
 
 Packaged Node resources live in `Contents/Resources/playwright` on macOS and adjacent `resources/playwright` on Windows/Linux. The browser-core process used by 1.3.0 is removed.
 
+On Windows, startup captures the foreground launch window's monitor (falling back to the pointer's monitor). The main window opens centered at 80% of that monitor's work-area width and 75% of its height, including the title bar. Native physical coordinates avoid mixed-DPI and negative-origin monitor placement errors. The window stays hidden until positioned, and remains freely resizable afterward. Other platforms use Wails' current-screen sizing and centering; Windows multi-monitor placement requires target-machine verification.
+
 ## Verify
 
 ```sh
