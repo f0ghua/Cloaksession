@@ -10,11 +10,27 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
 	"unsafe"
 )
+
+func holdBrowserSingleton(t *testing.T, dir string) func() {
+	t.Helper()
+	path := filepath.Join(dir, "lockfile")
+	name, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := syscall.CreateFile(name, syscall.GENERIC_WRITE, syscall.FILE_SHARE_READ, nil, syscall.CREATE_NEW, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := os.NewFile(uintptr(h), path)
+	return func() { _ = f.Close() }
+}
 
 func TestProcessStartupOmitsGUIHideInstruction(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestProcessStartupHelper$")

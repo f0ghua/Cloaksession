@@ -8,6 +8,7 @@ interface Props {
   closingIds?: Set<string>;
   onSelect: (id: string) => void;
   onLaunch: (id: string) => Promise<void> | void;
+  onLaunchTemporary: (id: string) => void;
   onStop: (id: string) => Promise<void> | void;
   onExport: (id: string) => void;
   onDuplicate: (id: string) => void;
@@ -35,6 +36,7 @@ export function ProfileTable({
   closingIds,
   onSelect,
   onLaunch,
+  onLaunchTemporary,
   onStop,
   onExport,
   onDuplicate,
@@ -77,6 +79,7 @@ export function ProfileTable({
           terminating={closingIds?.has(p.id) ?? false}
           onOpen={() => onSelect(p.id)}
           onLaunch={() => onLaunch(p.id)}
+          onLaunchTemporary={() => onLaunchTemporary(p.id)}
           onStop={() => onStop(p.id)}
           onExport={() => onExport(p.id)}
           onDuplicate={() => onDuplicate(p.id)}

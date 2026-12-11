@@ -45,6 +45,7 @@ export function CommandPalette({ open, profiles, onClose, onAction }: Props): JS
   const rows = useMemo<Row[]>(() => {
     const q = query.trim().toLowerCase();
     const profileRows: Row[] = profiles.flatMap((p) => {
+      if (p.temporary) return [];
       const text = `${p.name} ${p.tags.join(" ")} ${p.id}`.toLowerCase();
       if (q && !text.includes(q)) return [];
       const launchRow: Row = {

@@ -123,6 +123,7 @@ export interface ProfileSummary {
   tags: string[];
   lastOpenedAt?: string | null;
   isRunning: boolean;
+  temporary?: boolean;
   icon?: string | null;
   proxy?: ProxyConfig | null;
   timezone?: string | null;

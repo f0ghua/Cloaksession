@@ -293,16 +293,20 @@ func (s *Store) ProfilesList() ([]map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		summary := map[string]any{"isRunning": false}
-		for _, k := range []string{"id", "name", "tags", "lastOpenedAt", "icon", "proxy", "proxyCountry", "chromixOptions"} {
-			summary[k] = p[k]
-		}
-		fp, _ := p["fingerprint"].(map[string]any)
-		summary["timezone"] = fp["timezone"]
-		summary["device"] = fp["device"]
-		out = append(out, summary)
+		out = append(out, ProfileSummary(p))
 	}
 	return out, rows.Err()
+}
+
+func ProfileSummary(p map[string]any) map[string]any {
+	summary := map[string]any{"isRunning": false}
+	for _, k := range []string{"id", "name", "tags", "lastOpenedAt", "icon", "proxy", "proxyCountry", "chromixOptions"} {
+		summary[k] = p[k]
+	}
+	fp, _ := p["fingerprint"].(map[string]any)
+	summary["timezone"] = fp["timezone"]
+	summary["device"] = fp["device"]
+	return summary
 }
 
 func profileArgs(p map[string]any) ([]any, error) {

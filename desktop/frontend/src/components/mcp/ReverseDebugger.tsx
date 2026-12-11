@@ -6,7 +6,7 @@ import { debuggerApi, type DebugSession, type DebugWindow, type DebugFrame } fro
 import { listen } from "../../lib/wails";
 
 export function ReverseDebugger({ profiles }: { profiles: ProfileSummary[] }): JSX.Element {
-  const running = profiles.filter((p) => p.isRunning);
+  const running = profiles.filter((p) => p.isRunning && !p.temporary);
   const [profileId, setProfileId] = useState("");
   const [sessions, setSessions] = useState<DebugSession[]>([]);
   const [sessionId, setSessionId] = useState("");

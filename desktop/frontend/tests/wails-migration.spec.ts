@@ -55,7 +55,7 @@ test("real bridge preserves decoded Go values, argument objects, and error messa
   expect(result.synchronous).toBe("Synchronous host failure");
 });
 
-test("all 37 public IPC command names and argument shapes remain compatible", async ({ page }) => {
+test("public IPC command names and argument shapes remain compatible", async ({ page }) => {
   await openProfiles(page);
   const calls = await page.evaluate(async () => {
     const modulePath = "/src/lib/ipc.ts";
@@ -70,7 +70,9 @@ test("all 37 public IPC command names and argument shapes remain compatible", as
       await ipc.profiles.create({ name: "New", tags: ["a"] });
       await ipc.profiles.update("id", { proxy: null, name: "Edit" });
       await ipc.profiles.delete("id");
+      await ipc.profiles.duplicate("id");
       await ipc.profiles.launch("id");
+      await ipc.profiles.launchTemporary("id");
       await ipc.profiles.close("id");
       await ipc.profiles.exportArchive("id", "passphrase");
       await ipc.profiles.importArchive("passphrase");
@@ -106,12 +108,11 @@ test("all 37 public IPC command names and argument shapes remain compatible", as
       return calls;
     } finally { app.Invoke = original; }
   });
-  expect(new Set((calls as [string, unknown][]).map(([command]) => command)).size).toBe(37);
   expect(calls).toEqual([
     ["profiles_list", {}], ["profiles_get", { id: "id" }],
     ["profiles_create", { input: { name: "New", tags: ["a"] } }],
     ["profiles_update", { id: "id", patch: { proxy: null, name: "Edit" } }],
-    ...["delete", "launch", "close"].map((action) => [`profiles_${action}`, { id: "id" }]),
+    ...["delete", "duplicate", "launch", "launch_temporary", "close"].map((action) => [`profiles_${action}`, { id: "id" }]),
     ["profiles_export_archive", { id: "id", passphrase: "passphrase" }],
     ["profiles_import_archive", { passphrase: "passphrase" }],
     ["settings_get", {}], ["settings_update", { patch: { browserBinaryPath: "", chromix: { options: { unknown: true } } } }],

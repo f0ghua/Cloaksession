@@ -24,7 +24,9 @@ Events register through `window.runtime.EventsOn(name, callback)`. Names remain 
 
 The update listener preserves the existing unwrapping of the Go `{ status: UpdateStatus }` payload and accepts direct status payloads. The legacy Chromium bootstrap API remains intentionally stubbed: `chromium.status()` resolves ready, `chromium.retry()` rejects, and `onChromiumStatus()` is a no-op. Per-profile Go `chromium:status` events describe launches, not the global bootstrap status, so they must not open a blocking download modal.
 
-Other namespaces (profiles, settings, dialogs, activity, system, fingerprint, proxy, extensions, and updates) use the command bridge. The browser contract test checks all 37 command names and their argument shapes. Native dialogs and window dragging belong to Wails; draggable regions use `--wails-draggable`.
+Other namespaces (profiles, settings, dialogs, activity, system, fingerprint, proxy, extensions, and updates) use the command bridge. The browser contract test checks command names and argument shapes. Native dialogs and window dragging belong to Wails; draggable regions use `--wails-draggable`.
+
+**Launch temporary copy** calls `profiles_launch_temporary` with a saved template ID. Temporary entries returned by the desktop profile list are marked `temporary`; they can be stopped but not edited or exported. The same running-state events refresh both the grid and the table.
 
 Initial profile, system, activity, and event-subscription failures appear as a persistent app alert with **Retry connection**, including before onboarding completes. Settings initialization errors have a separate **Retry settings** action. Retrying does not reload the page, clear stored preferences, or duplicate event listeners.
 

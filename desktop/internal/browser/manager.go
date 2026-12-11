@@ -18,17 +18,20 @@ import (
 
 // Manager owns browser processes, their proxy bridges, and CDP connections.
 type Manager struct {
-	resourceDir string
-	emit        func(string, any)
-	ctx         context.Context
-	cancel      context.CancelFunc
-	operations  sync.Mutex
-	mu          sync.RWMutex
-	profiles    map[string]*instance
+	resourceDir   string
+	emit          func(string, any)
+	ctx           context.Context
+	cancel        context.CancelFunc
+	operations    sync.Mutex
+	mu            sync.RWMutex
+	profiles      map[string]*instance
+	temporaryRoot string
+	temporaryLock *os.File
 }
 type instance struct {
 	id, engine, endpoint, startedAt string
 	profile                         object
+	temporaryDir                    string
 	cmd                             *exec.Cmd
 	stdin                           io.WriteCloser
 	processDone                     chan struct{}
@@ -88,9 +91,13 @@ func (m *Manager) get(id string) (*instance, error) {
 }
 
 // Launch is idempotent for a running profile. Settings and profile maps are copied.
-func (m *Manager) Launch(profile map[string]any, settings map[string]any, companionDir string) (result map[string]any, err error) {
+func (m *Manager) Launch(profile, settings map[string]any, companionDir string) (map[string]any, error) {
 	m.operations.Lock()
 	defer m.operations.Unlock()
+	return m.launch(profile, settings, companionDir, "")
+}
+
+func (m *Manager) launch(profile, settings object, companionDir, temporaryDir string) (result object, err error) {
 	id := str(profile, "id")
 	if id == "" || str(profile, "dataDir") == "" {
 		return nil, errors.New("profile id and dataDir are required")
@@ -113,7 +120,9 @@ func (m *Manager) Launch(profile map[string]any, settings map[string]any, compan
 		}
 		<-old.finished
 	}
-	profile = clone(profile)
+	if temporaryDir == "" {
+		profile = clone(profile)
+	}
 	settings = clone(settings)
 	engine := text(settings, "browserEngine", "cloakbrowser")
 	if engine != "cloakbrowser" && engine != "cft" && engine != "chromix" {
@@ -130,7 +139,7 @@ func (m *Manager) Launch(profile map[string]any, settings map[string]any, compan
 		return nil, e
 	}
 	defer reservation.Close()
-	h := &instance{id: id, engine: engine, profile: profile, endpoint: fmt.Sprintf("http://127.0.0.1:%d", port), startedAt: time.Now().UTC().Format(time.RFC3339Nano), processDone: make(chan struct{}), finished: make(chan struct{}), tools: make(chan struct{}, 1)}
+	h := &instance{id: id, engine: engine, profile: profile, temporaryDir: temporaryDir, endpoint: fmt.Sprintf("http://127.0.0.1:%d", port), startedAt: time.Now().UTC().Format(time.RFC3339Nano), processDone: make(chan struct{}), finished: make(chan struct{}), tools: make(chan struct{}, 1)}
 	ctx, cancel := context.WithTimeout(m.ctx, 120*time.Second)
 	defer cancel()
 	var ready <-chan error
@@ -269,6 +278,11 @@ func (m *Manager) Launch(profile map[string]any, settings map[string]any, compan
 			return nil, e
 		}
 	}
+	if temporaryDir != "" {
+		if e = os.WriteFile(filepath.Join(temporaryDir, ".ready"), nil, 0600); e != nil {
+			return nil, e
+		}
+	}
 	m.mu.Lock()
 	m.profiles[id] = h
 	m.mu.Unlock()
@@ -357,6 +371,11 @@ func (m *Manager) watch(h *instance) {
 		h.cdp.Close()
 	}
 	h.bridge.Close()
+	if h.temporaryDir != "" {
+		if err := discardTemporary(h.temporaryDir); err != nil {
+			fmt.Fprintf(os.Stderr, "temporary profile cleanup: %v\n", err)
+		}
+	}
 	m.mu.Lock()
 	reason := h.reason
 	if reason == "" {
@@ -402,6 +421,10 @@ func (m *Manager) Shutdown() {
 	for _, id := range ids {
 		_ = m.closeProfile(id)
 	}
+	if m.temporaryLock != nil {
+		_ = m.temporaryLock.Close()
+		m.temporaryLock = nil
+	}
 }
 func playwrightRequest(profile, settings object, binaryPath, companion string, port int) object {
 	options := clone(obj(obj(settings["chromix"])["options"]))
@@ -422,7 +445,7 @@ func playwrightRequest(profile, settings object, binaryPath, companion string, p
 			proxy = p
 		}
 	}
-	return object{"type": "launch", "options": options, "binaryPath": binaryPath, "skipDownload": boolean(settings, "skipBrowserDownload"), "cdpPort": port, "userDataDir": profileDir(profile, "chromix"), "proxy": proxy, "extensionPaths": extensionPaths(profile, companion), "startUrl": profile["startUrl"], "profileId": str(profile, "id"), "fingerprint": profile["fingerprint"]}
+	return object{"type": "launch", "options": options, "binaryPath": binaryPath, "skipDownload": boolean(settings, "skipBrowserDownload"), "cdpPort": port, "userDataDir": profileDir(profile, "chromix"), "proxy": proxy, "extensionPaths": extensionPaths(profile, companion), "startUrl": profile["startUrl"], "profileId": text(profile, "fingerprintProfileId", str(profile, "id")), "fingerprint": profile["fingerprint"]}
 }
 func bridgePlaywrightProxy(request object) (*proxyBridge, error) {
 	owner := request

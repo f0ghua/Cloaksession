@@ -39,3 +39,16 @@ func TestSingletonLocks(t *testing.T) {
 		})
 	}
 }
+
+func holdBrowserSingleton(t *testing.T, dir string) func() {
+	t.Helper()
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(dir, "SingletonLock")
+	if err := os.Symlink(fmt.Sprintf("%s-%d", host, os.Getpid()), lock); err != nil {
+		t.Fatal(err)
+	}
+	return func() { _ = os.Remove(lock) }
+}

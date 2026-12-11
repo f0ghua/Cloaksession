@@ -25,6 +25,18 @@ func killProcess(cmd *exec.Cmd) {
 	}
 }
 
+func openTemporaryRootLock(path string) (*os.File, error) {
+	lock, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	return lock, nil
+}
+
 func cleanSingletonLocks(dir string) error {
 	lock := filepath.Join(dir, "SingletonLock")
 	target, err := os.Readlink(lock)
@@ -34,6 +46,30 @@ func cleanSingletonLocks(dir string) error {
 	if err != nil {
 		return fmt.Errorf("cannot inspect browser singleton lock: %w", err)
 	}
+	if err := checkSingletonTarget(target); err != nil {
+		return err
+	}
+	for _, name := range []string{"SingletonLock", "SingletonSocket", "SingletonCookie"} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkTemporarySingleton(dir string) error {
+	lock := filepath.Join(dir, "SingletonLock")
+	target, err := os.Readlink(lock)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("cannot inspect browser singleton lock: %w", err)
+	}
+	return checkSingletonTarget(target)
+}
+
+func checkSingletonTarget(target string) error {
 	host, err := os.Hostname()
 	if err != nil {
 		return err
@@ -48,11 +84,6 @@ func cleanSingletonLocks(dir string) error {
 	}
 	if err = syscall.Kill(pid, 0); err != syscall.ESRCH {
 		return fmt.Errorf("browser data directory is already in use by pid %d", pid)
-	}
-	for _, name := range []string{"SingletonLock", "SingletonSocket", "SingletonCookie"} {
-		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
-			return err
-		}
 	}
 	return nil
 }

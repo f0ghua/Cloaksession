@@ -38,6 +38,7 @@ interface Props {
   onSelect: (id: string) => void;
   onCreate: () => void;
   onLaunch: (id: string) => void;
+  onLaunchTemporary: (id: string) => void;
   onStop: (id: string) => void;
   onExport: (id: string) => void;
   onDuplicate: (id: string) => void;
@@ -51,6 +52,7 @@ export function Constellation({
   onSelect,
   onCreate,
   onLaunch,
+  onLaunchTemporary,
   onStop,
   onExport,
   onDuplicate,
@@ -227,6 +229,7 @@ export function Constellation({
             closingIds={closingIds}
             onSelect={onSelect}
             onLaunch={onLaunch}
+            onLaunchTemporary={onLaunchTemporary}
             onStop={onStop}
             onExport={onExport}
             onDuplicate={onDuplicate}
@@ -246,6 +249,7 @@ export function Constellation({
                 terminating={closingIds?.has(p.id) ?? false}
                 onOpen={() => onSelect(p.id)}
                 onLaunch={() => onLaunch(p.id)}
+                onLaunchTemporary={() => onLaunchTemporary(p.id)}
                 onStop={() => onStop(p.id)}
                 onExport={() => onExport(p.id)}
                 onDuplicate={() => onDuplicate(p.id)}

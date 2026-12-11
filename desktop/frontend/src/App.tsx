@@ -285,6 +285,15 @@ export function App(): JSX.Element {
     await refresh();
   }
 
+  async function launchTemporaryProfile(id: string): Promise<void> {
+    try {
+      await profilesApi.launchTemporary(id);
+    } catch (e) {
+      showToast(`Temporary launch failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    await refresh();
+  }
+
   async function duplicateProfile(id: string): Promise<void> {
     try {
       const copy = await profilesApi.duplicate(id);
@@ -449,6 +458,7 @@ export function App(): JSX.Element {
                   onSelect={openEditFor}
                   onCreate={() => setShowSheet(true)}
                   onLaunch={launchProfile}
+                  onLaunchTemporary={launchTemporaryProfile}
                   onStop={closeProfile}
                   onExport={(id) => setModal({ kind: "export-passphrase", profileId: id })}
                   onDuplicate={duplicateProfile}

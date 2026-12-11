@@ -74,6 +74,9 @@ export const profiles = {
   launch: (id: ProfileId): Promise<LaunchedProfile> =>
     invoke<LaunchedProfile>("profiles_launch", { id }),
 
+  launchTemporary: (id: ProfileId): Promise<LaunchedProfile> =>
+    invoke<LaunchedProfile>("profiles_launch_temporary", { id }),
+
   /** `profiles_close` → `()`. */
   close: (id: ProfileId): Promise<void> => invoke<void>("profiles_close", { id }),
 

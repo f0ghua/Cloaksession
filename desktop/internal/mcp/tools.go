@@ -118,6 +118,9 @@ func (s *Server) dispatchTool(ctx context.Context, name string, args map[string]
 			if !ok {
 				return nil, fmt.Errorf("invalid profile summary")
 			}
+			if p["temporary"] == true {
+				continue
+			}
 			summary := selectFields(p, "id", "name", "tags", "lastOpenedAt", "isRunning", "icon", "timezone", "proxyCountry", "device")
 			summary["proxy"] = redactProxy(p["proxy"])
 			out = append(out, summary)

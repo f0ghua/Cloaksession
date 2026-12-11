@@ -23,6 +23,12 @@ MCP 页面新增 **Reverse debugging**：连接运行中的 Profile，选择窗�
 - **MCP 浏览器操作**：环境管理、导航、点击、输入、页面提取、截图、JavaScript 执行、标签页管理、Cookie 读写和等待条件，附工具调用活动记录。点击和输入接入了鼠标轨迹与按键间隔生成逻辑。
 - **版本检查**：查询本仓库 GitHub Releases；Windows 可下载并启动 NSIS 安装程序。
 
+### 临时 Profile
+
+在任意已保存的 Profile 的 `…` 菜单选择 **Launch temporary copy**（卡片和列表视图都支持）。临时副本使用一份配置快照，继承代理、现有扩展、启动页和指纹；普通指纹种子及 Chromix 的固定/自定义种子不变，Chromix 的 **Random each launch** 仍按原模式生成。Cookie、登录状态、历史记录和其他浏览器数据不会复制。**Duplicate profile** 仍然创建可保留的普通副本。
+
+临时副本显示为 `名称 (temporary)`，不保存到 Profile 数据库。点 **Stop** 或完全退出对应的浏览器进程后，Cloaksession 清理自己的临时浏览器目录，不删除模板、共享扩展或另存到目录外的下载。异常退出后，下次启动会清理能确认已释放的临时目录；仍被占用或无法确认安全的目录会保留。便携启动器会将这些目录放在 `data/temporary-profiles/`。
+
 ## 浏览器引擎与限制
 
 | 项目 | CloakBrowser（默认） | Chrome for Testing（`cft`） | Chromix（`chromix`） |

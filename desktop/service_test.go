@@ -13,6 +13,8 @@ import (
 	"time"
 )
 
+const temporaryProfilesDir = "temporary-profiles"
+
 func testService(t *testing.T) *Service {
 	t.Helper()
 	data := t.TempDir()
@@ -131,6 +133,91 @@ func TestServiceRealBrowser(t *testing.T) {
 	}
 	invoke(t, s, "profiles_close", map[string]any{"id": id})
 	invoke(t, s, "profiles_delete", map[string]any{"id": id})
+}
+
+func TestTemporaryProfileRealBrowser(t *testing.T) {
+	binary := os.Getenv("CLOAKSESSION_TEST_BROWSER")
+	if binary == "" {
+		t.Skip("set CLOAKSESSION_TEST_BROWSER for the actual browser integration")
+	}
+	s := testService(t)
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("<!doctype html><title>Temporary profile fixture</title>"))
+	}))
+	defer page.Close()
+	s.settings["browserEngine"], s.settings["browserBinaryPath"], s.settings["headless"] = "cft", binary, true
+	s.settings["browserArgs"] = []any{"--no-sandbox"}
+	template := invoke(t, s, "profiles_create", map[string]any{"input": map[string]any{"name": "Template", "startUrl": page.URL}}).(map[string]any)
+	args := map[string]any{"id": template["id"]}
+	profileDir := text(template["dataDir"])
+	if err := os.WriteFile(filepath.Join(profileDir, "keep.txt"), []byte("template data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	checkStorage := func(id string, expression string) any {
+		t.Helper()
+		value, err := s.browser.Call(context.Background(), id, "Runtime.evaluate", map[string]any{"expression": expression, "returnByValue": true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		response := value.(map[string]any)
+		if response["exceptionDetails"] != nil {
+			t.Fatal(response)
+		}
+		return response["result"].(map[string]any)["value"]
+	}
+	assertGone := func(id string) {
+		t.Helper()
+		dir := filepath.Join(s.store.DataDir, temporaryProfilesDir, strings.TrimPrefix(id, "temporary:"))
+		if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+			t.Fatalf("disposable directory %s still exists: %v", dir, err)
+		}
+		list := invoke(t, s, "profiles_list", nil).([]map[string]any)
+		for _, p := range list {
+			if p["id"] == id {
+				t.Fatal("disposable profile remains in the desktop list")
+			}
+		}
+	}
+	base := text(template["id"])
+	invoke(t, s, "profiles_launch", args)
+	checkStorage(base, `localStorage.setItem('owner', 'template')`)
+	launchTemporary := func() string {
+		t.Helper()
+		launched := invoke(t, s, "profiles_launch_temporary", args).(map[string]any)
+		id := text(launched["id"])
+		list := invoke(t, s, "profiles_list", nil).([]map[string]any)
+		if len(list) != 2 || list[1]["id"] != id || list[1]["temporary"] != true || list[1]["isRunning"] != true {
+			t.Fatal(list)
+		}
+		if p, err := s.store.ProfileGet(id); err != nil || p != nil {
+			t.Fatalf("disposable profile persisted: %v %v", p, err)
+		}
+		return id
+	}
+	first := launchTemporary()
+	if got := checkStorage(first, `localStorage.getItem('owner')`); got != nil {
+		t.Fatalf("inherited template storage: %v", got)
+	}
+	checkStorage(first, `localStorage.setItem('owner', 'temporary')`)
+	invoke(t, s, "profiles_close", map[string]any{"id": first})
+	assertGone(first)
+	second := launchTemporary()
+	if got := checkStorage(second, `localStorage.getItem('owner')`); got != nil {
+		t.Fatalf("inherited previous disposable storage: %v", got)
+	}
+	// Close Chromium itself, without invoking Cloaksession's Stop command.
+	_, _ = s.browser.Call(context.Background(), second, "Browser.close", nil)
+	deadline := time.Now().Add(10 * time.Second)
+	for len(s.browser.TemporaryProfiles()) != 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	assertGone(second)
+	if got := checkStorage(base, `localStorage.getItem('owner')`); got != "template" {
+		t.Fatalf("template storage changed: %v", got)
+	}
+	if data, err := os.ReadFile(filepath.Join(profileDir, "keep.txt")); err != nil || string(data) != "template data" {
+		t.Fatalf("template directory changed: %q %v", data, err)
+	}
 }
 
 func TestConcurrentLaunchDeleteLeavesNoBrowser(t *testing.T) {

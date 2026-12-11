@@ -76,7 +76,7 @@ func array(v any) []any {
 func quote(v any) string { b, _ := json.Marshal(v); return string(b) }
 func profileDir(profile object, engine string) string {
 	d := str(profile, "dataDir")
-	if engine == "cft" {
+	if engine == "cft" || profile["fingerprintProfileId"] != nil {
 		return d
 	}
 	return filepath.Join(d, "engines", engine)
@@ -162,7 +162,7 @@ func spawnArgs(profile object, engine string, port int, proxy, companion string,
 		args = append(args, "--password-store=basic")
 	}
 	if engine == "cloakbrowser" {
-		args = append(args, fingerprintArgs(str(profile, "id"), fp)...)
+		args = append(args, fingerprintArgs(text(profile, "fingerprintProfileId", str(profile, "id")), fp)...)
 		if proxy != "" {
 			args = append(args, "--fingerprint-webrtc-ip=auto")
 			if geo := obj(settings["proxyLocation"]); geo["latitude"] != nil && geo["longitude"] != nil {

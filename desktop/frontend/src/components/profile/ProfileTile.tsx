@@ -55,6 +55,7 @@ interface Props {
   terminating?: boolean;
   onOpen: () => void;
   onLaunch: () => Promise<void> | void;
+  onLaunchTemporary: () => void;
   onStop: () => Promise<void> | void;
   onExport: () => void;
   onDuplicate: () => void;
@@ -66,6 +67,7 @@ export function ProfileTile({
   terminating = false,
   onOpen,
   onLaunch,
+  onLaunchTemporary,
   onStop,
   onExport,
   onDuplicate,
@@ -127,29 +129,32 @@ export function ProfileTile({
       {/* Header — clickable, opens the edit modal (where the emoji picker lives) */}
       <button
         type="button"
+        disabled={profile.temporary}
         onClick={onOpen}
         className="group flex justify-between items-start gap-2.5 cursor-pointer text-left bg-transparent border-0 p-0"
       >
         <div className="flex gap-2.5 items-center min-w-0">
-          <div className="relative flex-shrink-0" title="Click to set an emoji">
+          <div className="relative flex-shrink-0" title={profile.temporary ? undefined : "Click to set an emoji"}>
             <Avatar emoji={emoji} tint={avatarTint} accent={profile.state === "ai"} size={40} />
-            <span
-              className="absolute -right-1 -bottom-1 w-4 h-4 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-              style={{
-                background: "#12141a",
-                color: "#8b93a3",
-                boxShadow: "0 0 0 2px #0b0c10, inset 0 0 0 1px rgba(255,255,255,0.08)",
-              }}
-            >
-              <Pencil size={8} strokeWidth={2} />
-            </span>
+            {!profile.temporary && (
+              <span
+                className="absolute -right-1 -bottom-1 w-4 h-4 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                style={{
+                  background: "#12141a",
+                  color: "#8b93a3",
+                  boxShadow: "0 0 0 2px #0b0c10, inset 0 0 0 1px rgba(255,255,255,0.08)",
+                }}
+              >
+                <Pencil size={8} strokeWidth={2} />
+              </span>
+            )}
           </div>
           <div className="min-w-0">
             <div className="font-semibold text-[13px] leading-tight text-slate-100 truncate hover:text-white transition-colors">
               {profile.name}
             </div>
-            <div className="mono text-[10px] text-slate-600 mt-[3px] truncate">
-              {profile.id.slice(0, 12)}
+            <div className={`mono text-[10px] mt-[3px] truncate ${profile.temporary ? "text-slate-400" : "text-slate-600"}`}>
+              {profile.temporary ? "Temporary" : profile.id.slice(0, 12)}
             </div>
           </div>
         </div>
@@ -235,7 +240,7 @@ export function ProfileTile({
             {pending ? "Stopping…" : "Stop"}
           </Button>
         )}
-        <ActionMenu onEdit={onOpen} onExport={onExport} onDuplicate={onDuplicate} onDelete={onDelete} />
+        {!profile.temporary && <ActionMenu onEdit={onOpen} onExport={onExport} onDuplicate={onDuplicate} onLaunchTemporary={onLaunchTemporary} onDelete={onDelete} />}
       </div>
     </div>
   );
@@ -382,11 +387,13 @@ function ActionMenu({
   onEdit,
   onExport,
   onDuplicate,
+  onLaunchTemporary,
   onDelete,
 }: {
   onEdit: () => void;
   onExport: () => void;
   onDuplicate: () => void;
+  onLaunchTemporary: () => void;
   onDelete: () => void;
 }): JSX.Element {
   const [open, setOpen] = useState(false);
@@ -451,6 +458,9 @@ function ActionMenu({
               </MenuItem>
               <MenuItem onClick={() => { setOpen(false); onDuplicate(); }}>
                 Duplicate profile
+              </MenuItem>
+              <MenuItem onClick={() => { setOpen(false); onLaunchTemporary(); }}>
+                Launch temporary copy
               </MenuItem>
               <div style={{ height: 1, margin: "4px 0", background: "rgba(255,255,255,0.06)" }} />
               <MenuItem onClick={() => { setOpen(false); onDelete(); }} tone="danger">

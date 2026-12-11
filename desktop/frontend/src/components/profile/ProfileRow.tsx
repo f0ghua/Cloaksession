@@ -32,6 +32,7 @@ interface Props {
   terminating?: boolean;
   onOpen: () => void;
   onLaunch: () => Promise<void> | void;
+  onLaunchTemporary: () => void;
   onStop: () => Promise<void> | void;
   onExport: () => void;
   onDuplicate: () => void;
@@ -44,6 +45,7 @@ export function ProfileRow({
   terminating = false,
   onOpen,
   onLaunch,
+  onLaunchTemporary,
   onStop,
   onExport,
   onDuplicate,
@@ -85,7 +87,7 @@ export function ProfileRow({
   return (
     <div
       role="row"
-      onClick={onOpen}
+      onClick={profile.temporary ? undefined : onOpen}
       className="group grid items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors hover:bg-white/[0.025]"
       style={{
         gridTemplateColumns: PROFILE_TABLE_GRID_TEMPLATE,
@@ -105,10 +107,12 @@ export function ProfileRow({
             <div className="text-[13px] font-semibold text-slate-100 truncate group-hover:text-white">
               {profile.name}
             </div>
-            <ChevronRight
-              size={12}
-              className="text-slate-600 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-            />
+            {!profile.temporary && (
+              <ChevronRight
+                size={12}
+                className="text-slate-600 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
+              />
+            )}
           </div>
           <div className="flex items-center gap-1.5 mono text-[10px] text-slate-600 truncate">
             <PlatformIcon
@@ -120,7 +124,7 @@ export function ProfileRow({
               {platformLabel(platformFromDeviceFamily(profile.device))}
             </span>
             <span className="text-slate-700 flex-shrink-0">·</span>
-            <span className="truncate">{profile.id.slice(0, 12)}</span>
+            <span className={cn("truncate", profile.temporary && "text-slate-400")}>{profile.temporary ? "Temporary" : profile.id.slice(0, 12)}</span>
           </div>
         </div>
       </div>
@@ -198,7 +202,7 @@ export function ProfileRow({
             {pending ? "…" : "Stop"}
           </Button>
         )}
-        <RowMenu onEdit={onOpen} onExport={onExport} onDuplicate={onDuplicate} onDelete={onDelete} />
+        {!profile.temporary && <RowMenu onEdit={onOpen} onExport={onExport} onDuplicate={onDuplicate} onLaunchTemporary={onLaunchTemporary} onDelete={onDelete} />}
       </div>
     </div>
   );
@@ -301,11 +305,13 @@ function RowMenu({
   onEdit,
   onExport,
   onDuplicate,
+  onLaunchTemporary,
   onDelete,
 }: {
   onEdit: () => void;
   onExport: () => void;
   onDuplicate: () => void;
+  onLaunchTemporary: () => void;
   onDelete: () => void;
 }): JSX.Element {
   const [open, setOpen] = useState(false);
@@ -372,6 +378,9 @@ function RowMenu({
               </MenuItem>
               <MenuItem onClick={() => { setOpen(false); onDuplicate(); }}>
                 Duplicate profile
+              </MenuItem>
+              <MenuItem onClick={() => { setOpen(false); onLaunchTemporary(); }}>
+                Launch temporary copy
               </MenuItem>
               <div style={{ height: 1, margin: "4px 0", background: "rgba(255,255,255,0.06)" }} />
               <MenuItem onClick={() => { setOpen(false); onDelete(); }} tone="danger">

@@ -110,6 +110,9 @@ func newService(dataDir, resourceDir string, dialog func(dialogRequest) (string,
 		}
 		emit(event, payload)
 	})
+	if err := s.browser.InitTemporaryProfiles(s.store.DataDir); err != nil {
+		fmt.Fprintf(os.Stderr, "temporary profiles: %v\n", err)
+	}
 	s.debugger = debugger.New(resourceDir, dataDir, s.browser.Endpoint, emit)
 	s.extensions = extensions.New(dataDir, s.store)
 	if err := s.extensions.SweepOrphans(); err != nil {
@@ -205,11 +208,14 @@ func (s *Service) Invoke(ctx context.Context, command string, args map[string]an
 		return nil, errors.New("Cloaksession is shutting down")
 	default:
 	}
+	if command == "profiles_close" && strings.HasPrefix(text(args["id"]), "temporary:") {
+		return nil, s.browser.CloseProfile(text(args["id"]))
+	}
 	if command == "profiles_delete" || command == "profiles_close" {
 		s.stopCompanion(text(args["id"]))
 	}
 	switch command {
-	case "profiles_delete", "profiles_launch", "profiles_close", "profiles_export_archive", "profiles_duplicate":
+	case "profiles_delete", "profiles_launch", "profiles_close", "profiles_export_archive", "profiles_duplicate", "profiles_launch_temporary":
 		unlock := s.lockProfile(text(args["id"]))
 		defer unlock()
 	}
@@ -222,11 +228,27 @@ func (s *Service) Invoke(ctx context.Context, command string, args map[string]an
 		for _, p := range profiles {
 			p["isRunning"] = s.browser.IsRunning(text(p["id"]))
 		}
+		for _, p := range s.browser.TemporaryProfiles() {
+			summary := store.ProfileSummary(p)
+			summary["temporary"] = true
+			summary["isRunning"] = true
+			profiles = append(profiles, summary)
+		}
 		return profiles, nil
 	case "profiles_get":
 		return s.store.ProfileGet(text(args["id"]))
 	case "profiles_duplicate":
 		return s.store.ProfileDuplicate(text(args["id"]))
+	case "profiles_launch_temporary":
+		id := text(args["id"])
+		profile, err := s.store.ProfileGet(id)
+		if err != nil {
+			return nil, err
+		}
+		if profile == nil {
+			return nil, fmt.Errorf("profile not found: %s", id)
+		}
+		return s.browser.LaunchTemporary(profile, s.settings)
 	case "profiles_create":
 		input, err := objectArg(args, "input")
 		if err != nil {
