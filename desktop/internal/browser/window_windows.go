@@ -22,6 +22,24 @@ func init() {
 }
 
 func placeBrowserWindow(ctx context.Context, c *cdpClient) error {
+	var appWindow uintptr
+	findApp := syscall.NewCallback(func(hwnd, _ uintptr) uintptr {
+		var pid uint32
+		browserUser32.NewProc("GetWindowThreadProcessId").Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+		if pid == uint32(os.Getpid()) {
+			var class [64]uint16
+			browserUser32.NewProc("GetClassNameW").Call(hwnd, uintptr(unsafe.Pointer(&class[0])), uintptr(len(class)))
+			if syscall.UTF16ToString(class[:]) == "wailsWindow" {
+				appWindow = hwnd
+				return 0
+			}
+		}
+		return 1
+	})
+	browserUser32.NewProc("EnumWindows").Call(findApp, 0)
+	if appWindow == 0 {
+		return nil
+	}
 	processes, err := c.request(ctx, "SystemInfo.getProcessInfo", nil, "")
 	if err != nil {
 		return err
@@ -37,20 +55,16 @@ func placeBrowserWindow(ctx context.Context, c *cdpClient) error {
 	if browserPID == 0 {
 		return fmt.Errorf("browser process ID unavailable")
 	}
-	var appWindow uintptr
 	var windows []uintptr
 	callback := syscall.NewCallback(func(hwnd, _ uintptr) uintptr {
 		var pid uint32
 		browserUser32.NewProc("GetWindowThreadProcessId").Call(hwnd, uintptr(unsafe.Pointer(&pid)))
-		if pid != uint32(os.Getpid()) && pid != browserPID {
+		if pid != browserPID {
 			return 1
 		}
 		var class [64]uint16
 		browserUser32.NewProc("GetClassNameW").Call(hwnd, uintptr(unsafe.Pointer(&class[0])), uintptr(len(class)))
 		name := syscall.UTF16ToString(class[:])
-		if pid == uint32(os.Getpid()) && name == "wailsWindow" {
-			appWindow = hwnd
-		}
 		if pid == browserPID && name == "Chrome_WidgetWin_1" {
 			if visible, _, _ := browserUser32.NewProc("IsWindowVisible").Call(hwnd); visible != 0 {
 				windows = append(windows, hwnd)
@@ -59,8 +73,8 @@ func placeBrowserWindow(ctx context.Context, c *cdpClient) error {
 		return 1
 	})
 	browserUser32.NewProc("EnumWindows").Call(callback, 0)
-	// Standalone service tests have no desktop host; headless browsers have no windows.
-	if appWindow == 0 || len(windows) == 0 {
+	// Headless browsers have no native windows to place.
+	if len(windows) == 0 {
 		return nil
 	}
 	monitor, _, _ := browserUser32.NewProc("MonitorFromWindow").Call(appWindow, 2)

@@ -33,6 +33,8 @@ On Windows, startup captures the foreground launch window's monitor (falling bac
 
 Managed browser windows on Windows are restored from maximized/minimized state and centered at 85% of the work-area width and height of the monitor currently containing Cloaksession. This is applied after CDP connects for CloakBrowser, CFT and Chromix, including temporary profiles and companion-triggered relaunches. Placement changes the native outer window only: saved fingerprint screen dimensions, seeds and Playwright viewport settings are untouched. Other operating systems retain their existing browser-window behavior. Windows mixed-DPI and multi-monitor placement still requires testing on the target machine.
 
+Browser window placement is desktop-only: without this process's Wails window, the service does not query browser process metadata or change native window bounds.
+
 ## Verify
 
 ```sh

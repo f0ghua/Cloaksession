@@ -17,6 +17,13 @@ import (
 	"unsafe"
 )
 
+func TestBrowserPlacementWithoutDesktopDoesNotInspectCDP(t *testing.T) {
+	// A nil client would panic if desktop-only placement reached CDP.
+	if err := placeBrowserWindow(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func holdBrowserSingleton(t *testing.T, dir string) func() {
 	t.Helper()
 	path := filepath.Join(dir, "lockfile")
