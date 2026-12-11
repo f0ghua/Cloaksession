@@ -31,6 +31,8 @@ Packaged Node resources live in `Contents/Resources/playwright` on macOS and adj
 
 On Windows, startup captures the foreground launch window's monitor (falling back to the pointer's monitor). The main window opens centered at 80% of that monitor's work-area width and 75% of its height, including the title bar. Native physical coordinates avoid mixed-DPI and negative-origin monitor placement errors. The window stays hidden until positioned, and remains freely resizable afterward. Other platforms use Wails' current-screen sizing and centering; Windows multi-monitor placement requires target-machine verification.
 
+Managed browser windows on Windows are restored from maximized/minimized state and centered at 85% of the work-area width and height of the monitor currently containing Cloaksession. This is applied after CDP connects for CloakBrowser, CFT and Chromix, including temporary profiles and companion-triggered relaunches. Placement changes the native outer window only: saved fingerprint screen dimensions, seeds and Playwright viewport settings are untouched. Other operating systems retain their existing browser-window behavior. Windows mixed-DPI and multi-monitor placement still requires testing on the target machine.
+
 ## Verify
 
 ```sh

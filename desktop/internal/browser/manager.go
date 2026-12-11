@@ -273,6 +273,11 @@ func (m *Manager) launch(profile, settings object, companionDir, temporaryDir st
 	if !h.alive() {
 		return nil, errors.New("browser exited during startup")
 	}
+	if browserWindowPlacement != nil {
+		if e = browserWindowPlacement(connectCtx, h.cdp); e != nil {
+			return nil, fmt.Errorf("browser window placement: %w", e)
+		}
+	}
 	if engine == "cft" {
 		if e = h.cdp.bootstrapExisting(connectCtx); e != nil {
 			return nil, e
